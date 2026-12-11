@@ -274,6 +274,151 @@
     if (themeBtn) themeBtn.textContent = darkTheme ? '☀️' : '🌙';
   }
 
+  function savePrefs() {
+    try {
+      const prefs = {
+        mode,
+        currentLevelIdx,
+        proCat,
+        proIdx,
+        currentSkin,
+        battleOpponent,
+        playerColor,
+        aiDifficulty,
+        handicapCount,
+        muted: Audio.isMuted(),
+        voice: toggleVoice ? toggleVoice.checked : true,
+        bgm: toggleBgm ? toggleBgm.checked : true,
+        liberties: toggleLiberties ? toggleLiberties.checked : true,
+        territory: toggleTerritory ? toggleTerritory.checked : false,
+        moves: toggleMoves ? toggleMoves.checked : false,
+        confirm: toggleConfirm ? toggleConfirm.checked : true,
+      };
+      localStorage.setItem('weiqi_dojo_prefs', JSON.stringify(prefs));
+    } catch (_) {}
+  }
+
+  function saveBattleSnapshot() {
+    try {
+      if (mode === 'campaign' || mode === 'pro') return;
+      const state = {
+        mode,
+        size: board.size,
+        grid: board.grid,
+        koPoint: board.koPoint,
+        captures: board.captures,
+        lastMove: board.lastMove,
+        moveHistory: board.moveHistory,
+        historyHashes: Array.from(board.historyHashes || []),
+        initialGrid: initialBattleBoard ? initialBattleBoard.grid : null,
+        battleTurn,
+        battleOver,
+        consecutivePasses,
+      };
+      localStorage.setItem('weiqi_dojo_battle_state', JSON.stringify(state));
+    } catch (_) {}
+  }
+
+  function restorePrefsAndResume() {
+    let prefs = null;
+    try {
+      prefs = JSON.parse(localStorage.getItem('weiqi_dojo_prefs') || 'null');
+    } catch (_) {}
+    if (!prefs) {
+      loadLevel(0);
+      return;
+    }
+    if (prefs.currentSkin && SKINS[prefs.currentSkin] && playerXp >= SKINS[prefs.currentSkin].unlockXp) {
+      currentSkin = prefs.currentSkin;
+    }
+    if (prefs.battleOpponent) battleOpponent = prefs.battleOpponent;
+    if (prefs.playerColor) playerColor = prefs.playerColor;
+    if (prefs.aiDifficulty) aiDifficulty = prefs.aiDifficulty;
+    if (typeof prefs.handicapCount === 'number') handicapCount = prefs.handicapCount;
+
+    // 同步设置弹窗 UI 控件状态
+    oppBtns.forEach((b) => b.classList.toggle('active', b.dataset.opp === battleOpponent));
+    aiLevelSwitch?.classList.toggle('hidden', battleOpponent !== 'ai');
+    colorSwitch?.classList.toggle('hidden', battleOpponent !== 'ai');
+    colBtns.forEach((b) => b.classList.toggle('active', Number(b.dataset.col) === playerColor));
+    aiLvBtns.forEach((b) => b.classList.toggle('active', b.dataset.lv === aiDifficulty));
+    hcpBtns.forEach((b) => b.classList.toggle('active', Number(b.dataset.hcp) === handicapCount));
+    renderSkinButtons();
+
+    if (typeof prefs.muted === 'boolean') {
+      Audio.setMuted(prefs.muted);
+      muteBtn.textContent = prefs.muted ? '🔇' : '🔊';
+    }
+    if (toggleVoice && typeof prefs.voice === 'boolean') {
+      toggleVoice.checked = prefs.voice;
+      Audio.setVoiceEnabled(prefs.voice);
+    }
+    if (toggleBgm && typeof prefs.bgm === 'boolean') {
+      toggleBgm.checked = prefs.bgm;
+      Audio.setBgmEnabled(prefs.bgm);
+    }
+    if (toggleLiberties && typeof prefs.liberties === 'boolean') toggleLiberties.checked = prefs.liberties;
+    if (toggleTerritory && typeof prefs.territory === 'boolean') toggleTerritory.checked = prefs.territory;
+    if (toggleMoves && typeof prefs.moves === 'boolean') toggleMoves.checked = prefs.moves;
+    if (toggleConfirm && typeof prefs.confirm === 'boolean') toggleConfirm.checked = prefs.confirm;
+
+    if (typeof prefs.currentLevelIdx === 'number' && prefs.currentLevelIdx >= 0 && prefs.currentLevelIdx < LEVELS.length) {
+      currentLevelIdx = prefs.currentLevelIdx;
+    }
+    if (prefs.proCat) proCat = prefs.proCat;
+
+    const targetMode = prefs.mode || 'campaign';
+    if (targetMode === 'campaign') {
+      switchMode('campaign');
+      return;
+    }
+    if (targetMode === 'pro') {
+      switchMode('pro');
+      if (typeof prefs.proIdx === 'number' && prefs.proIdx > 0 && prefs.proIdx < proList.length) {
+        loadProPuzzle(prefs.proIdx);
+      }
+      return;
+    }
+
+    // 尝试恢复未完实战残局
+    let savedBattle = null;
+    try {
+      savedBattle = JSON.parse(localStorage.getItem('weiqi_dojo_battle_state') || 'null');
+    } catch (_) {}
+    if (savedBattle && savedBattle.mode === targetMode && savedBattle.grid && !savedBattle.battleOver && savedBattle.moveHistory && savedBattle.moveHistory.length > 0) {
+      mode = targetMode;
+      modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+      campaignPanel.classList.add('hidden');
+      proPanel.classList.add('hidden');
+      battlePanel.classList.remove('hidden');
+
+      board = new GoBoard(savedBattle.size);
+      board.grid = savedBattle.grid;
+      board.koPoint = savedBattle.koPoint || null;
+      board.captures = savedBattle.captures || { [BLACK]: 0, [WHITE]: 0 };
+      board.lastMove = savedBattle.lastMove || null;
+      board.moveHistory = savedBattle.moveHistory || [];
+      board.historyHashes = new Set(savedBattle.historyHashes || [board.getBoardHash()]);
+
+      initialBattleBoard = new GoBoard(savedBattle.size);
+      if (savedBattle.initialGrid) initialBattleBoard.grid = savedBattle.initialGrid;
+      battleTurn = savedBattle.battleTurn || playerColor;
+      battleOver = false;
+      consecutivePasses = savedBattle.consecutivePasses || 0;
+      battleSnapshots = [];
+      replayBarEl.classList.add('hidden');
+      handicapSwitch.classList.toggle('hidden', board.size < 9);
+      renderBattleHeader(board.size);
+      updateBattleStats();
+      turnBanner.textContent = battleTurn === BLACK ? '已恢复上次对局 · 轮到黑棋' : '已恢复上次对局 · 轮到白棋';
+      if (battleOpponent === 'ai' && battleTurn !== playerColor) {
+        triggerAIMove(sessionToken);
+      }
+    } else {
+      switchMode(targetMode);
+    }
+  }
+
   function saveProgress() {
     try {
       localStorage.setItem('weiqi_dojo_solved', JSON.stringify(Array.from(solvedLevels)));
@@ -693,6 +838,34 @@
     renderLevelDots();
   }
 
+  function renderBattleHeader(size) {
+    if (size === 5) {
+      battleBadgeEl.textContent = '5×5 吃子战';
+      battleTitleEl.textContent = '先提 3 子获胜';
+      battleDescEl.textContent = '适合刚学会“气”和“打吃”的新手，节奏极快！';
+      territorySummaryEl.classList.add('hidden');
+      setCoachMessage('normal', '黑棋先走！试着把白棋赶到边上或角落，让它只剩 1 口气！');
+    } else if (size === 9) {
+      battleBadgeEl.textContent = '9×9 完整对局';
+      battleTitleEl.textContent = '围空与数子对战';
+      battleDescEl.textContent = '占角、连片、围出更大的地盘。双方连续停一手后自动数子结算。';
+      territorySummaryEl.classList.remove('hidden');
+      setCoachMessage('normal', '开局口诀：“金角银边草肚皮”，先去占一个角上的三线或四线吧！');
+    } else if (size === 13) {
+      battleBadgeEl.textContent = '13×13 进阶局';
+      battleTitleEl.textContent = '中盘大局观实战';
+      battleDescEl.textContent = '介于 9 路与 19 路之间的黄金过渡棋盘，练习三线/四线占角与分投。';
+      territorySummaryEl.classList.remove('hidden');
+      setCoachMessage('normal', '13 路棋盘很大，先在四个角星位附近落子，不要挤在一起哦！');
+    } else {
+      battleBadgeEl.textContent = '19×19 标准局';
+      battleTitleEl.textContent = '正式标准大棋盘';
+      battleDescEl.textContent = '361 个交叉点的完整围棋战场，与职业比赛相同规格！';
+      territorySummaryEl.classList.remove('hidden');
+      setCoachMessage('normal', '欢迎来到 19×19 标准战场！开局先占四角星位或小目，展开大局吧！');
+    }
+  }
+
   function startBattle(size) {
     sessionToken++;
     const token = sessionToken;
@@ -727,32 +900,7 @@
 
     initialBattleBoard = board.clone();
     fullBattleMoves = [];
-
-    if (size === 5) {
-      battleBadgeEl.textContent = '5×5 吃子战';
-      battleTitleEl.textContent = '先提 3 子获胜';
-      battleDescEl.textContent = '适合刚学会“气”和“打吃”的新手，节奏极快！';
-      territorySummaryEl.classList.add('hidden');
-      setCoachMessage('normal', '黑棋先走！试着把白棋赶到边上或角落，让它只剩 1 口气！');
-    } else if (size === 9) {
-      battleBadgeEl.textContent = '9×9 完整对局';
-      battleTitleEl.textContent = '围空与数子对战';
-      battleDescEl.textContent = '占角、连片、围出更大的地盘。双方连续停一手后自动数子结算。';
-      territorySummaryEl.classList.remove('hidden');
-      setCoachMessage('normal', '开局口诀：“金角银边草肚皮”，先去占一个角上的三线或四线吧！');
-    } else if (size === 13) {
-      battleBadgeEl.textContent = '13×13 进阶局';
-      battleTitleEl.textContent = '中盘大局观实战';
-      battleDescEl.textContent = '介于 9 路与 19 路之间的黄金过渡棋盘，练习三线/四线占角与分投。';
-      territorySummaryEl.classList.remove('hidden');
-      setCoachMessage('normal', '13 路棋盘很大，先在四个角星位附近落子，不要挤在一起哦！');
-    } else {
-      battleBadgeEl.textContent = '19×19 标准局';
-      battleTitleEl.textContent = '正式标准大棋盘';
-      battleDescEl.textContent = '361 个交叉点的完整围棋战场，与职业比赛相同规格！';
-      territorySummaryEl.classList.remove('hidden');
-      setCoachMessage('normal', '欢迎来到 19×19 标准战场！开局先占四角星位或小目，展开大局吧！');
-    }
+    renderBattleHeader(size);
     updateBattleStats();
     if (battleOpponent === 'ai') {
       const aiColor = playerColor === BLACK ? WHITE : BLACK;
@@ -803,6 +951,7 @@
       scoreBlackEl.textContent = est.blackScore;
       scoreWhiteEl.textContent = est.whiteScore;
     }
+    saveBattleSnapshot();
   }
 
   // ==================== 落子处理 ====================
@@ -1086,14 +1235,14 @@
         }
       }
 
-      updateBattleStats();
-
       if (board.size === 5 && board.captures[aiColor] >= 3) {
+        updateBattleStats();
         finishBattle(`${aiName}率先提掉 3 子获胜，点击“新开一局”再挑战一次！`, false);
         return;
       }
 
       battleTurn = playerColor;
+      updateBattleStats();
       turnBanner.textContent = playerColor === BLACK ? '轮到黑棋落子（你）' : '轮到白棋落子（你）';
       if (toggleTourney && toggleTourney.checked) startTourneyClock();
     }
@@ -1557,21 +1706,31 @@
   });
 
   modeBtns.forEach((btn) => {
-    btn.addEventListener('click', () => switchMode(btn.dataset.mode));
+    btn.addEventListener('click', () => {
+      switchMode(btn.dataset.mode);
+      savePrefs();
+    });
   });
 
   muteBtn.addEventListener('click', () => {
     const next = !Audio.isMuted();
     Audio.setMuted(next);
     muteBtn.textContent = next ? '🔇' : '🔊';
+    savePrefs();
   });
 
   toggleVoice.addEventListener('change', () => {
     Audio.setVoiceEnabled(toggleVoice.checked);
+    savePrefs();
   });
 
   toggleBgm?.addEventListener('change', () => {
     Audio.setBgmEnabled(toggleBgm.checked);
+    savePrefs();
+  });
+
+  [toggleLiberties, toggleTerritory, toggleMoves, toggleConfirm].forEach((el) => {
+    el?.addEventListener('change', savePrefs);
   });
 
   // 首次用户交互时唤醒古风背景音乐
@@ -1650,6 +1809,7 @@
   btnNext.addEventListener('click', () => {
     if (currentLevelIdx < LEVELS.length - 1) {
       loadLevel(currentLevelIdx + 1);
+      savePrefs();
     }
   });
 
@@ -1673,6 +1833,7 @@
       oppBtns.forEach((b) => b.classList.toggle('active', b.dataset.opp === battleOpponent));
       aiLevelSwitch.classList.toggle('hidden', battleOpponent !== 'ai');
       colorSwitch?.classList.toggle('hidden', battleOpponent !== 'ai');
+      savePrefs();
       if (mode !== 'campaign' && mode !== 'pro') startBattle(board.size);
     });
   });
@@ -1681,6 +1842,7 @@
     btn.addEventListener('click', () => {
       playerColor = Number(btn.dataset.col) || BLACK;
       colBtns.forEach((b) => b.classList.toggle('active', Number(b.dataset.col) === playerColor));
+      savePrefs();
       if (mode !== 'campaign' && mode !== 'pro') startBattle(board.size);
     });
   });
@@ -1711,6 +1873,7 @@
       }
       aiDifficulty = targetLv;
       aiLvBtns.forEach((b) => b.classList.toggle('active', b.dataset.lv === aiDifficulty));
+      savePrefs();
       startBattle(board.size);
     });
   });
@@ -1891,6 +2054,7 @@
     btn.addEventListener('click', () => {
       handicapCount = Number(btn.dataset.hcp) || 0;
       hcpBtns.forEach((b) => b.classList.toggle('active', Number(b.dataset.hcp) === handicapCount));
+      savePrefs();
       startBattle(board.size);
     });
   });
@@ -1911,6 +2075,7 @@
       }
       currentSkin = key;
       renderSkinButtons();
+      savePrefs();
     });
   });
 
@@ -1990,6 +2155,6 @@
   applyTheme();
   renderRankUI();
   resizeCanvas();
-  loadLevel(0);
+  restorePrefsAndResume();
   requestAnimationFrame(draw);
 })();
