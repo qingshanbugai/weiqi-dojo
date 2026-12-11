@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>方寸围棋 · 小学生启蒙道场</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-seal">棋</span>
+          <h1>方寸围棋</h1>
+        </div>
+
+        <nav class="mode-tabs" aria-label="游戏模式">
+          <button class="mode-btn active" data-mode="campaign">教学闯关</button>
+          <button class="mode-btn" data-mode="pro">🏆 冲段题库</button>
+          <button class="mode-btn" data-mode="capture5">5×5 吃子战</button>
+          <button class="mode-btn" data-mode="battle9">9×9 实战</button>
+          <button class="mode-btn" data-mode="battle13">13×13 进阶</button>
+          <button class="mode-btn" data-mode="battle19">19×19 标准</button>
+        </nav>
+      </div>
+
+      <div class="top-actions">
+        <button id="btn-rules" class="btn-pill">📖 小课堂</button>
+        <button id="btn-stats" class="btn-pill">📊 战绩</button>
+        <button id="btn-settings" class="btn-pill settings-pill">⚙️ 设置</button>
+        <button id="theme-btn" class="icon-btn" title="切换日/夜间模式" aria-label="切换日/夜间模式">🌙</button>
+        <button id="mute-btn" class="icon-btn" title="开关音效" aria-label="开关音效">🔊</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="board-stage">
+        <div class="board-frame">
+          <canvas id="go-canvas"></canvas>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <div class="side-top-row">
+          <div class="rank-pill" id="rank-pill" title="你的成长段位">
+            <span id="rank-icon">🌱</span>
+            <div class="rank-info">
+              <div class="rank-name" id="rank-name">围棋萌新</div>
+              <div class="xp-bar"><div class="xp-fill" id="xp-fill" style="width: 0%"></div></div>
+            </div>
+            <span class="xp-text" id="xp-text">0 XP</span>
+          </div>
+          <div id="turn-banner" class="turn-banner">轮到黑棋落子</div>
+        </div>
+        <!-- 教学闯关卡片 -->
+        <div id="campaign-panel" class="card">
+          <div class="level-dots" id="level-dots"></div>
+          <div class="level-header">
+            <span id="level-badge" class="badge">5×5 入门</span>
+            <h2 id="level-title">第 1 关</h2>
+            <span id="streak-badge" class="streak-badge hidden">🔥 连胜 ×0</span>
+          </div>
+          <p id="level-goal" class="goal-text"></p>
+          <div class="tip-box">
+            <span class="tip-label">道场秘籍</span>
+            <p id="level-tip"></p>
+          </div>
+          <div id="feedback-box" class="feedback-box hidden"></div>
+          <div class="action-row">
+            <button id="btn-retry" class="btn secondary">重置本关</button>
+            <button id="btn-hint" class="btn secondary">💡 提示一下</button>
+            <button id="btn-next" class="btn primary hidden">下一关 →</button>
+          </div>
+        </div>
+
+        <!-- 🏆 冠军冲段 SGF 题库卡片 -->
+        <div id="pro-panel" class="card hidden">
+          <div class="pro-filters" id="pro-filters">
+            <button class="opp-btn active" data-cat="all">全部</button>
+            <button class="opp-btn" data-cat="死活计算">死活</button>
+            <button class="opp-btn" data-cat="手筋对杀">手筋</button>
+            <button class="opp-btn" data-cat="现代定式">定式</button>
+            <button class="opp-btn" data-cat="wrong">📕 错题 (<span id="wrong-count">0</span>)</button>
+          </div>
+          <div class="level-dots" id="pro-dots"></div>
+          <div class="level-header">
+            <span id="pro-rank-badge" class="badge">5级</span>
+            <h2 id="pro-title">冲段题库</h2>
+            <span id="pro-timer" class="streak-badge">⏱️ 00:00</span>
+          </div>
+          <p id="pro-goal" class="goal-text"></p>
+          <div id="pro-feedback" class="feedback-box hidden"></div>
+          <div class="action-row">
+            <button id="btn-pro-retry" class="btn secondary">重做此题</button>
+            <label class="btn secondary" style="cursor:pointer;">
+              📂 导入 SGF
+              <input type="file" id="input-sgf-file" accept=".sgf" multiple hidden />
+            </label>
+            <button id="btn-pro-next" class="btn primary hidden">下一题 →</button>
+          </div>
+        </div>
+
+        <!-- 自由实战精简卡片 -->
+        <div id="battle-panel" class="card hidden">
+          <div class="level-header">
+            <span id="battle-badge" class="badge">9×9 实战</span>
+            <h2 id="battle-title">人机对弈</h2>
+            <span id="tourney-clock" class="tourney-clock hidden">30s (3次)</span>
+          </div>
+          <div class="battle-meta-bar">
+            <span id="battle-meta-text" class="battle-meta-text">🤖 进阶 AI · 平下</span>
+            <button id="btn-open-settings-inline" class="link-btn">⚙️ 调整难度/让子</button>
+          </div>
+          <p id="battle-desc" class="goal-text"></p>
+
+          <div class="score-grid">
+            <div class="score-item black-side">
+              <span class="stone-dot black"></span>
+              <div>
+                <div class="score-label" id="label-black-side">黑棋（你）</div>
+                <div class="score-val">提子 <strong id="black-captures">0</strong></div>
+              </div>
+            </div>
+            <div class="score-item white-side">
+              <span class="stone-dot white"></span>
+              <div>
+                <div class="score-label" id="label-white-side">白棋（AI）</div>
+                <div class="score-val">提子 <strong id="white-captures">0</strong></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="territory-summary" class="territory-summary">
+            当前估分：黑 <strong id="score-black">0</strong> 目 · 白 <strong id="score-white">0</strong> 目
+          </div>
+
+          <!-- 围棋小老师实时点评区 -->
+          <div class="coach-box" id="coach-box">
+            <div class="coach-row">
+              <div class="coach-avatar" aria-hidden="true">
+                <svg viewBox="0 0 64 64" width="44" height="44">
+                  <circle cx="32" cy="34" r="24" fill="#fffdf9" stroke="#24201b" stroke-width="2.5"/>
+                  <circle cx="15" cy="17" r="7" fill="#24201b"/>
+                  <circle cx="49" cy="17" r="7" fill="#24201b"/>
+                  <ellipse cx="22" cy="32" rx="5.5" ry="7" transform="rotate(-15 22 32)" fill="#24201b"/>
+                  <ellipse cx="42" cy="32" rx="5.5" ry="7" transform="rotate(15 42 32)" fill="#24201b"/>
+                  <circle cx="22.5" cy="31" r="2" fill="#fff"/>
+                  <circle cx="41.5" cy="31" r="2" fill="#fff"/>
+                  <ellipse cx="32" cy="38" rx="3" ry="2" fill="#24201b"/>
+                  <path d="M27 42 Q32 46 37 42" fill="none" stroke="#24201b" stroke-width="2" stroke-linecap="round"/>
+                  <rect x="23" y="10" width="18" height="7" rx="3" fill="#c43c35"/>
+                  <circle cx="32" cy="13.5" r="2.2" fill="#fde047"/>
+                </svg>
+              </div>
+              <div class="coach-main">
+                <div class="coach-header">
+                  <span>🐼 熊猫围棋师父</span>
+                  <button id="btn-coach-suggest" class="coach-suggest-btn">💡 帮我想一招</button>
+                </div>
+                <p id="coach-text">黑棋先走！试着占领角上或者靠近中央的好位置吧。</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="battle-feedback" class="feedback-box hidden"></div>
+
+          <!-- 终局复盘控制条 -->
+          <div id="replay-bar" class="replay-bar hidden">
+            <span id="replay-label" class="replay-label">复盘：第 0 / 0 手</span>
+            <div class="replay-btns">
+              <button id="btn-rep-start" class="btn secondary btn-xs" title="回到开局">⏮</button>
+              <button id="btn-rep-prev" class="btn secondary btn-xs" title="上一手">◀</button>
+              <button id="btn-rep-next" class="btn secondary btn-xs" title="下一手">▶</button>
+              <button id="btn-rep-end" class="btn secondary btn-xs" title="回到终局">⏭</button>
+              <button id="btn-ai-review" class="btn primary btn-xs" title="KataGo 局面诊断">📊 AI复盘</button>
+            </div>
+          </div>
+
+          <div class="action-row">
+            <button id="btn-undo" class="btn secondary">悔棋</button>
+            <button id="btn-pass" class="btn secondary">停一手</button>
+            <button id="btn-restart-battle" class="btn primary">新开一局</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- ⚙️ 统一设置弹窗 -->
+  <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card settings-modal-card">
+      <div class="modal-header">
+        <h2>⚙️ 对局与辅助设置</h2>
+        <button id="close-settings" class="icon-btn" aria-label="关闭">✕</button>
+      </div>
+
+      <div class="settings-grid">
+        <!-- 左栏：对局与皮肤 -->
+        <div class="settings-col">
+          <div class="settings-block">
+            <div class="settings-title">对战方式与执棋</div>
+            <div class="opponent-switch" role="group" aria-label="对战方式">
+              <button class="opp-btn active" data-opp="ai">🤖 对战 AI</button>
+              <button class="opp-btn" data-opp="local">👥 双人同屏</button>
+            </div>
+            <div id="color-switch" class="opponent-switch" role="group" aria-label="执棋颜色">
+              <button class="col-btn opp-btn active" data-col="1">⚫ 我执黑（先手）</button>
+              <button class="col-btn opp-btn" data-col="2">⚪ 我执白（后手）</button>
+            </div>
+          </div>
+
+          <div class="settings-block">
+            <div class="settings-title">AI 难度与让子</div>
+            <div id="ai-level-switch" class="ai-level-switch" role="group" aria-label="AI 难度">
+              <button class="ai-lv-btn" data-lv="easy">🌱 入门</button>
+              <button class="ai-lv-btn active" data-lv="medium">⚡ 进阶</button>
+              <button class="ai-lv-btn" data-lv="hard">🔥 高手</button>
+              <button class="ai-lv-btn" data-lv="katago">👑 KataGo</button>
+            </div>
+            <div id="handicap-switch" class="handicap-switch" role="group" aria-label="让子设置">
+              <button class="hcp-btn active" data-hcp="0">平下</button>
+              <button class="hcp-btn" data-hcp="2">让2子</button>
+              <button class="hcp-btn" data-hcp="3">让3子</button>
+              <button class="hcp-btn" data-hcp="4">让4子</button>
+            </div>
+            <label class="tourney-bar" id="tourney-bar">
+              <span>⏱️ 比赛模式（禁悔棋+30秒读秒）</span>
+              <span class="ios-switch">
+                <input type="checkbox" id="toggle-tourney" />
+                <span class="ios-slider"></span>
+              </span>
+            </label>
+            <div class="katago-server-row">
+              <input type="text" id="katago-url-input" class="katago-input" placeholder="KataGo IP（如 10.88.12.151）" />
+              <button id="btn-test-katago" class="btn secondary btn-xs">测试连接</button>
+            </div>
+            <div id="katago-status-text" class="katago-status"></div>
+          </div>
+
+          <div class="settings-block">
+            <div class="settings-title">棋盘皮肤</div>
+            <div class="skin-switch" id="skin-switch" role="group" aria-label="棋盘皮肤">
+              <button class="skin-btn active" data-skin="wood">
+                <span class="skin-swatch swatch-wood"></span>经典榧木
+              </button>
+              <button class="skin-btn" data-skin="bamboo">
+                <span class="skin-swatch swatch-bamboo"></span>熊猫竹林
+              </button>
+              <button class="skin-btn" data-skin="space">
+                <span class="skin-swatch swatch-space"></span>星空宇宙
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右栏：辅助与视听开关 -->
+        <div class="settings-col">
+          <div class="settings-block switches-block">
+            <div class="settings-title">新手辅助与视听</div>
+            <label class="toggle-row">
+              <div>
+                <div class="toggle-title">实时显示“气”数</div>
+                <div class="toggle-desc">标出每块棋气数，1 气红光预警</div>
+              </div>
+              <span class="ios-switch">
+                <input type="checkbox" id="toggle-liberties" checked />
+                <span class="ios-slider"></span>
+              </span>
+            </label>
+            <label class="toggle-row">
+              <div>
+                <div class="toggle-title">势力热力图（雷达）</div>
+                <div class="toggle-desc">直观显示黑白双方地盘范围</div>
+              </div>
+              <span class="ios-switch">
+                <input type="checkbox" id="toggle-territory" />
+                <span class="ios-slider"></span>
+              </span>
+            </label>
+            <label class="toggle-row">
+              <div>
+                <div class="toggle-title">显示落子手数</div>
+                <div class="toggle-desc">棋子标出第 1、2、3… 手方便复盘</div>
+              </div>
+              <span class="ios-switch">
+                <input type="checkbox" id="toggle-moves" />
+                <span class="ios-slider"></span>
+              </span>
+            </label>
+            <label class="toggle-row">
+              <div>
+                <div class="toggle-title">👆 大棋盘二次确认</div>
+                <div class="toggle-desc">13/19 路先预览再点一次确认</div>
+              </div>
+              <span class="ios-switch">
+                <input type="checkbox" id="toggle-confirm" checked />
+                <span class="ios-slider"></span>
+              </span>
+            </label>
+            <label class="toggle-row">
+              <div>
+                <div class="toggle-title">🗣️ 晓晓语音讲解</div>
+                <div class="toggle-desc">播报规则违规提醒与师父指点</div>
+              </div>
+              <span class="ios-switch">
+                <input type="checkbox" id="toggle-voice" checked />
+                <span class="ios-slider"></span>
+              </span>
+            </label>
+            <label class="toggle-row">
+              <div>
+                <div class="toggle-title">🎵 古风背景轻音乐</div>
+                <div class="toggle-desc">五声音阶循环，语音时自动轻声</div>
+              </div>
+              <span class="ios-switch">
+                <input type="checkbox" id="toggle-bgm" checked />
+                <span class="ios-slider"></span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-save-settings" class="btn primary">完成并返回对局</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 📊 战绩统计弹窗 -->
+  <div id="stats-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card stats-modal-card">
+      <div class="modal-header">
+        <h2>📊 我的围棋战绩统计</h2>
+        <button id="close-stats" class="icon-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="stats-hero">
+        <div class="ring-wrap">
+          <svg class="ring-svg" viewBox="0 0 100 100">
+            <circle class="ring-bg" cx="50" cy="50" r="42"></circle>
+            <circle class="ring-fg" id="stats-ring-fg" cx="50" cy="50" r="42"></circle>
+          </svg>
+          <div class="ring-text">
+            <strong id="stats-winrate">0%</strong>
+            <span>总胜率</span>
+          </div>
+        </div>
+        <div class="stats-kpis">
+          <div class="kpi-item"><span>实战总场次</span><strong id="stats-total">0</strong></div>
+          <div class="kpi-item"><span>胜 / 负</span><strong id="stats-wl">0 / 0</strong></div>
+          <div class="kpi-item"><span>累计提子</span><strong id="stats-captures">0</strong></div>
+          <div class="kpi-item"><span>启蒙 / 冲段</span><strong id="stats-progress">0/13 · 0/10</strong></div>
+        </div>
+      </div>
+      <div class="stats-breakdown" id="stats-breakdown"></div>
+      <div class="modal-footer">
+        <button id="btn-close-stats" class="btn primary">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 围棋小课堂弹窗 -->
+  <div id="rules-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card rules-modal-card">
+      <div class="modal-header">
+        <h2>📖 围棋小课堂 · 3分钟看懂规则</h2>
+        <button id="close-rules" class="icon-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="rules-grid">
+        <div class="rule-item">
+          <div class="rule-icon">⚫⚪</div>
+          <h3>1. 黑先白后，下在交叉点</h3>
+          <p>棋子要落在横竖线相交的“十字路口”上，黑棋先走，一人一步轮流下，落子后不能移动。</p>
+        </div>
+        <div class="rule-item">
+          <div class="rule-icon">🫧</div>
+          <h3>2. 什么是“气”？</h3>
+          <p>棋子上下左右紧挨着的空交叉点就是它的“气”，就像小鱼呼吸的泡泡！连在一起的棋子共享气数。</p>
+        </div>
+        <div class="rule-item">
+          <div class="rule-icon">🎯</div>
+          <h3>3. 打吃与提子</h3>
+          <p>当对方棋子只剩 1 口气时叫“打吃”（棋盘会亮红灯提醒你）。堵住最后一口气就能把对方棋子“提”出棋盘！</p>
+        </div>
+        <div class="rule-item">
+          <div class="rule-icon">🚫</div>
+          <h3>4. 不能自杀（禁着点）</h3>
+          <p>不能往一个没有气、又吃不到对方棋子的死胡同里下棋，棋盘会自动拦住危险落点。</p>
+        </div>
+        <div class="rule-item">
+          <div class="rule-icon">👀</div>
+          <h3>5. 两个“真眼”才算活</h3>
+          <p>棋子围出的两个独立小空位叫“两只眼”。因为对方不能同时堵住两个眼，拥有两个真眼的棋永远死不了！</p>
+        </div>
+        <div class="rule-item">
+          <div class="rule-icon">🏰</div>
+          <h3>6. 谁围的地盘大谁赢</h3>
+          <p>下棋的终极目标不是吃光对方，而是用棋子围出更大的地盘（空）。加上自己的活子，总和更大的一方获胜！</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-start-from-rules" class="btn primary">我学会啦，去闯关！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 升级 / 通关恭喜弹窗 -->
+  <div id="congrats-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card congrats-card">
+      <div class="congrats-badge" id="congrats-badge">🎉</div>
+      <h2 id="congrats-title">恭喜晋升新段位！</h2>
+      <p id="congrats-desc" class="congrats-desc"></p>
+      <div class="congrats-reward" id="congrats-reward"></div>
+      <button id="btn-close-congrats" class="btn primary">继续加油！</button>
+    </div>
+  </div>
+
+  <canvas id="confetti-canvas" class="confetti-canvas hidden"></canvas>
+
+  <script src="go-engine.js"></script>
+  <script src="levels.js"></script>
+  <script src="sgf-dojo.js"></script>
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

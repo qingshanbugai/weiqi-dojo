@@ -1,0 +1,39 @@
+name: Build Android TV APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Sync Web Assets into Android Project
+        run: |
+          mkdir -p android-tv/app/src/main/assets/www
+          cp index.html style.css go-engine.js levels.js sgf-dojo.js audio.js game.js android-tv/app/src/main/assets/www/
+          cp -r voices android-tv/app/src/main/assets/www/
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        working-directory: android-tv
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: weiqi-dojo-tv-apk
+          path: android-tv/app/build/outputs/apk/debug/app-debug.apk
